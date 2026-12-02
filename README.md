@@ -212,3 +212,9 @@ Icone originali Strumenti e Informazioni nella barra laterale. Controllo aggiorn
 
 Blocco dello zoom accidentale da doppio tocco/clic, gesture pinch, Ctrl/Command + rotella e scorciatoie zoom gestibili dalla pagina. Scorrimento e clic normali mantenuti, selezione testo nei campi invariata. I comandi di accessibilità e zoom imposti dal browser/sistema possono prevalere sul blocco della pagina. Nessun nuovo SQL.
 
+# V5.1 — Area personale per programmi e puntate
+
+Nuova voce Accedi sopra Informazioni, login email/password riservato agli utenti abilitati, Rimani connesso, recupero password ed Esci. Dashboard personale con programmi, modelli di montaggio per programma e copia delle etichette per ogni nuova scheda. Spunte verdi, audio autore completato/inviato, RX, data M.O., PT, durata, tre IN/OUT, INGESTATA, Loudness OK, note, archivia/ripristina, eliminazione con conferma e Stampa/PDF. Tabella separata PT/RVM eliminati con ricerca e archivio espandibile.
+
+Leggere **ATTIVAZIONE_AREA_PERSONALE.md**. Eseguire solo il nuovo SQL **007_personal_area.sql** e abilitare il proprio account. Nessuna modifica alle tabelle o ai file Supabase esistenti. I moduli precedenti e le loro migrazioni sono conservati. La nuova sessione autenticata è isolata dal client pubblico.
+

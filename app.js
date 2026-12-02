@@ -3,15 +3,16 @@ import { analyzeWav, loudnessLimits, normalizeWav, parseWav } from "./loudness.j
 import { technicalDuration } from "./technical.js";
 import { filterHistoryItems } from "./history.js";
 import { loadFolders, archiveView, archiveRow, destination } from "./folders.js";
+import { initPersonalArea } from "./personal.js";
 
 const $ = (selector) => document.querySelector(selector);
 const views = {
   home: $("#homeView"), audio: $("#audioView"), video: $("#videoView"), episode: $("#episodeView"),
   calculator: $("#calculatorView"), loudness: $("#loudnessView"), technical: $("#technicalView"),
-  history: $("#historyView"), info: $("#infoView")
+  history: $("#historyView"), info: $("#infoView"), personal: $("#personalView")
 };
 const hasDatabase = Boolean(window.DVS_SUPABASE?.url && window.DVS_SUPABASE?.publishableKey && window.supabase?.createClient);
-const db = hasDatabase ? window.supabase.createClient(window.DVS_SUPABASE.url, window.DVS_SUPABASE.publishableKey) : null;
+const db = hasDatabase ? window.supabase.createClient(window.DVS_SUPABASE.url, window.DVS_SUPABASE.publishableKey, {auth:{persistSession:false, autoRefreshToken:false, detectSessionInUrl:false}}) : null;
 
 let parsedAudioEdl = null;
 let currentAudioFile = null;
@@ -45,6 +46,7 @@ function toast(message) {
 }
 
 function showView(name) {
+  $("#openPersonalNav").classList.toggle("active", name === "personal");
   Object.entries(views).forEach(([key, view]) => view.classList.toggle("active", key === name));
   const inAudio = name === "audio" || (name === "history" && historyOrigin === "audio");
   const inVideo = name === "video" || (name === "history" && historyOrigin === "video");
@@ -1477,3 +1479,4 @@ function downloadCsv(title, rows) {
 }
 
 renderCalculator();
+initPersonalArea({ showView, toast });
