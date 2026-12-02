@@ -6,8 +6,39 @@ export function makeTemplate(main = DEFAULT_TASKS, final = FINAL_TASKS) {
 }
 export function makeSheet(template) {
   return {title:'Nuova puntata',subtitle:'',number:'',broadcast:'',rx:'',duration:'',fps:25,
-    template:structuredClone(template),checks:{},audioDone:false,audioSent:false,ingest:false,loudness:false,
+    template:structuredClone(template),checks:{},freeTasks:[{text:'',done:false},{text:'',done:false}],audioDone:false,audioSent:false,ingest:false,loudness:false,
     timecodes:Array.from({length:3},()=>({in:'',out:''})),notes:''};
+}
+export function freeTasks(payload) {
+  return Array.from({length:Math.max(2,payload.freeTasks?.length||0)},(_,i)=>({text:payload.freeTasks?.[i]?.text||'',done:!!payload.freeTasks?.[i]?.done}));
+}
+export function isInProgress(payload) { return String(payload.number??'').trim().length>0; }
+export function timecodeParts(value) {const parts=String(value||'').split(':');return Array.from({length:4},(_,i)=>parts[i]||'');}
+export function joinTimecodeParts(parts) {return parts.every(p=>!p.trim())?'':parts.map(p=>p.trim()?p.trim().padStart(2,'0'):'').join(':');}
+export function sortSheetRows(rows) {
+  return [...rows].sort((a,b)=>{
+    const an=String(a.payload.number??'').trim(),bn=String(b.payload.number??'').trim();
+    if(Boolean(an)!==Boolean(bn))return an?-1:1;
+    return an.localeCompare(bn,'it',{numeric:true})||String(a.payload.title||'').localeCompare(String(b.payload.title||''),'it');
+  });
+}
+export function validateImport(data) {
+  if(data?.format!=='dvs-utility-deletions-v1'||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>1000)throw new Error('File elenco non valido. Seleziona il JSON di importazione fornito.');
+  const keys=['number','title','broadcast',...DELETION_COLUMNS.map(([key])=>key)];
+  const seen=new Set();
+  return data.rows.map(row=>{
+    if(typeof row.number!=='string'||!row.number.trim()||typeof row.title!=='string'||typeof row.broadcast!=='string'||(row.broadcast&&!/^\d{4}-\d{2}-\d{2}$/.test(row.broadcast)))throw new Error('Dati puntata non validi nel file.');
+    for(const [key] of DELETION_COLUMNS)if(typeof row[key]!=='boolean')throw new Error('Spunte non valide nel file.');
+    const number=normalizedNumber(row.number);if(seen.has(number))throw new Error('Numero puntata duplicato nel file.');seen.add(number);
+    return Object.fromEntries(keys.map(key=>[key,row[key]]));
+  });
+}
+export function normalizedNumber(value) {const s=String(value??'').trim().toUpperCase();return /^\d+$/.test(s)?s.replace(/^0+(?=\d)/,''):s;}
+export function missingImportRows(imported,existing){const numbers=new Set(existing.map(r=>normalizedNumber(r.payload.number)));return imported.filter(r=>!numbers.has(normalizedNumber(r.number)));}
+export async function importRowId(owner,program,number){
+  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['dvs-deletions-import-v1',owner,program,normalizedNumber(number)]))));
+  bytes[6]=(bytes[6]&15)|0x50;bytes[8]=(bytes[8]&63)|0x80;
+  const h=Array.from(bytes.slice(0,16),b=>b.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
 }
 export function validateTimecode(value,fps) {
   if (!value) return true;

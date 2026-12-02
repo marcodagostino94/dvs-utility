@@ -1,4 +1,4 @@
-import { DEFAULT_TASKS, FINAL_TASKS, DELETION_COLUMNS, makeTemplate, makeSheet, validateTimecode } from './personal-model.js';
+import { DEFAULT_TASKS, FINAL_TASKS, DELETION_COLUMNS, makeTemplate, makeSheet, validateTimecode, freeTasks, isInProgress, validateImport, missingImportRows, importRowId, timecodeParts, joinTimecodeParts, sortSheetRows } from './personal-model.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TABLE = {programs:'utility_personal_programs',sheets:'utility_personal_sheets',deletions:'utility_personal_deletions'};
@@ -10,7 +10,7 @@ export function initPersonalArea({showView,toast}) {
   const root=document.querySelector('#personalRoot');
   const nav=document.querySelector('#openPersonalNav');
   let client,user=null,allowed=false,program=null,sheet=null,rows=[],programs=[],template=null;
-  let route='login',archived=false,pendingNew=false,recovery=false,search='',queue=Promise.resolve(),pending=0,failed=null,loadToken=0;
+  let route='login',archived=false,pendingNew=false,recovery=false,search='',queue=Promise.resolve(),pending=0,failed=null,loadToken=0,importing=false;
   const drafts=new Map();
   const memory=new Map();
   const rememberKey='dvs-personal-remember';
@@ -50,12 +50,12 @@ export function initPersonalArea({showView,toast}) {
     drafts.set(key,{table,record,timer:setTimeout(()=>save(table,record),450)});status('Salvataggio…');
   }
   async function flush(){for(const draft of [...drafts.values()])save(draft.table,draft.record);await queue;if(failed){fail(failed.error);return false;}return true;}
-  window.addEventListener('beforeunload',event=>{if(pending||drafts.size||failed){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(pending||drafts.size||failed||importing){event.preventDefault();event.returnValue='';}});
   function shell(title,body,back='programs',eyebrow='AREA PERSONALE') {
     root.innerHTML=`<div class="pa-toolbar"><div>${back?button('back','‹ Indietro','',`data-to="${back}"`):''}</div><div class="pa-toolbar-right"><span class="pa-save-status" role="status" aria-live="polite">${pending?'Salvataggio…':failed?'Salvataggio non riuscito':user?'Salvato':''}</span>${button('retry','Riprova','',failed?'':'hidden')}${user?button('logout','Esci'):''}</div></div><div class="module-heading"><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1></div>${body}`;
   }
   function activate(){showView('personal');document.querySelector('#iphoneSectionTitle').textContent='AREA PERSONALE';}
-  async function open(){activate();if(recovery)return renderRecovery();if(user&&allowed)return navigate('programs');renderLogin();}
+  async function open(){if(importing)return toast('Attendi il completamento dell’importazione.');activate();if(recovery)return renderRecovery();if(user&&allowed)return navigate('programs');renderLogin();}
   nav.addEventListener('click',()=>guard(open));
   // Mobile entry is discreet and sits in the existing information page.
   const info=document.querySelector('#infoView');
@@ -86,25 +86,47 @@ export function initPersonalArea({showView,toast}) {
   function renderProgram(){shell(program.name,`<div class="pa-grid"><button class="pa-program pa-module" data-action="mount"><strong>Montaggio puntate</strong><span>Schede e avanzamento lavorazioni</span></button><button class="pa-program pa-module" data-action="deletions"><strong>PT e RVM eliminati</strong><span>Elenco operativo indipendente</span></button></div>`);}
   function listHead(){return `<div class="pa-actions">${button(route==='sheets'?'new-sheet':'new-row',route==='sheets'?'+ Nuova scheda':'+ Nuova puntata','primary')}${route==='sheets'?button('configure','Configura scheda'):''}${route==='sheets'?button('archives',archived?'In lavorazione':'Archiviate'):''}</div><label class="pa-search">Cerca puntata<input id="paSearch" type="search" value="${esc(search)}" placeholder="Numero o titolo"></label>`;}
   function matched(row){return `${row.payload.number||''} ${row.payload.title||''}`.toLocaleLowerCase('it').includes(search.toLocaleLowerCase('it'));}
-  function sorted(list){return [...list].sort((a,b)=>String(a.payload.number||'').localeCompare(String(b.payload.number||''),'it',{numeric:true})||String(a.payload.title||'').localeCompare(String(b.payload.title||''),'it'));}
-  function sheetRows(){return sorted(rows.filter(r=>r.archived===archived&&matched(r))).map(r=>`<div class="pa-sheet-row"><button class="pa-sheet-open" data-action="sheet" data-id="${r.id}"><strong class="pa-pt">${esc(r.payload.number||'—')}</strong><span><strong>${esc(r.payload.title)}</strong><small>${esc(r.payload.subtitle)}</small>${r.payload.ingest?'<b class="pa-ingested">INGESTATA</b>':''}</span></button>${button('archive-sheet',archived?'Ripristina':'Archivia','',`data-id="${r.id}"`)}</div>`).join('')||'<p class="pa-empty">Nessuna puntata presente.</p>';}
+  function sorted(list){return route==='sheets'?sortSheetRows(list):[...list].sort((a,b)=>String(a.payload.number||'').localeCompare(String(b.payload.number||''),'it',{numeric:true})||String(a.payload.title||'').localeCompare(String(b.payload.title||''),'it'));}
+  function sheetRows(){return sorted(rows.filter(r=>r.archived===archived&&matched(r))).map(r=>`<div class="pa-sheet-row"><button class="pa-sheet-open" data-action="sheet" data-id="${r.id}"><strong class="pa-pt">${esc(r.payload.number||'—')}</strong><span><strong>${esc(r.payload.title)}</strong><small>${esc(r.payload.subtitle)}</small>${r.payload.ingest?'<b class="pa-ingested">INGESTATA</b>':''}</span></button><span class="pa-progress">${!archived&&isInProgress(r.payload)?'IN LAVORAZIONE':''}</span>${button('archive-sheet',archived?'Ripristina':'Archivia','',`data-id="${r.id}"`)}</div>`).join('')||'<p class="pa-empty">Nessuna puntata presente.</p>';}
   function renderSheets(){shell(archived?'Puntate archiviate':'Montaggio puntate',`<p class="pa-program-name">${esc(program.name)}</p>${listHead()}<div id="paList">${sheetRows()}</div>`,'program');}
   function templateGroup(group,label){return `<section class="pa-panel"><h2>${label}</h2><div class="pa-template-list">${template[group].map((t,i)=>`<div class="pa-template-row"><input aria-label="Nome controllo" data-template="${group}" data-id="${t.id}" value="${esc(t.label)}">${button('up','↑','small',`data-group="${group}" data-index="${i}" aria-label="Sposta sopra"`)}${button('down','↓','small',`data-group="${group}" data-index="${i}" aria-label="Sposta sotto"`)}${button('remove-control','×','danger small',`data-group="${group}" data-index="${i}" aria-label="Rimuovi controllo"`)}</div>`).join('')}</div>${button('add-control','+ Aggiungi controllo','',`data-group="${group}"`)}</section>`;}
   function renderTemplate(){route='template';shell('Configura scheda',`<p class="pa-program-name">${esc(program.name)} · Le modifiche valgono solo per le nuove puntate di questo programma.</p><div class="pa-actions">${button('preset','Usa modello Passato e Presente')}${button('save-template','Salva modello','primary')}</div><div class="pa-template-columns">${templateGroup('main','Lavorazioni')}${templateGroup('final','Controlli finali')}</div><p class="pa-hint">Dati puntata, Audio autore, INGEST, Loudness, timecode e note rimangono disponibili in ogni scheda.</p>`,'sheets');}
-  function field(key,label,value,type='text',extra=''){return `<label>${label}<input type="${type}" data-field="${key}" value="${esc(value)}" ${extra}></label>`;}
+  function field(key,label,value,type='text',extra=''){
+    if(key.startsWith('tc-')){
+      const [,index,side]=key.split('-');const parts=timecodeParts(value);
+      return `<fieldset class="pa-tc-editor" data-tc-index="${index}" data-tc-side="${side}"><legend>${esc(label)}</legend><div class="pa-tc-parts">${['H','MM','SS','FR'].map((unit,i)=>`<label>${unit}<input type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{1,2}" data-tc-part="${i}" value="${esc(parts[i])}" placeholder="00" aria-label="${esc(label)} ${unit}" autocomplete="off"></label>`).join('')}</div></fieldset>`;
+    }
+    return `<label>${label}<input type="${type}" data-field="${key}" value="${esc(value)}" ${extra}></label>`;
+  }
+  function updateTimecode(editor){
+    const values=[...editor.querySelectorAll('[data-tc-part]')].map(el=>el.value);
+    const value=joinTimecodeParts(values);
+    sheet.payload.timecodes[Number(editor.dataset.tcIndex)][editor.dataset.tcSide]=value;
+    scheduleSave('sheets',sheet);
+  }
   function growFields(){root.querySelectorAll('.pa-sheet textarea').forEach(el=>{el.style.height='auto';el.style.height=`${el.scrollHeight+2}px`;});}
   function renderSheet(){
     route='sheet';const p=sheet.payload;
     shell('Scheda puntata',`<p class="pa-program-name">${esc(program.name)}</p><article class="pa-panel pa-sheet"><div class="pa-sheet-top"><label>Titolo<textarea rows="2" class="pa-title" data-field="title">${esc(p.title)}</textarea></label><label class="pa-rx">RX · Date registrazione<textarea rows="2" data-field="rx" placeholder="Una o più date">${esc(p.rx)}</textarea></label></div><label>Sottotitolo<textarea rows="2" class="pa-subtitle" data-field="subtitle">${esc(p.subtitle)}</textarea></label><p class="pa-ingested ${p.ingest?'':'hidden'}" id="paIngestBadge">INGESTATA</p><div class="pa-meta-grid">${field('number','PT',p.number,'text','class="pa-number"')}${field('broadcast','M.O. · Data messa in onda',p.broadcast,'date')}${field('duration','Durata · HH:MM:SS:FF',p.duration,'text','placeholder="00:00:00:00"')}<label>Frame rate<select data-field="fps">${[24,25,30,60].map(f=>`<option value="${f}" ${p.fps===f?'selected':''}>${f} fps</option>`).join('')}</select></label></div><h2>Lavorazioni</h2><div class="pa-check-grid">${p.template.main.map(t=>tick('task',t.label,p.checks[t.id],`data-id="${t.id}"`)).join('')}</div><h2>Controlli finali</h2><div class="pa-check-grid">${p.template.final.map(t=>tick('task',t.label,p.checks[t.id],`data-id="${t.id}"`)).join('')}${tick('flag','AUDIO AUTORE',p.audioDone,'data-flag="audioDone"')}${tick('flag','AUDIO AUTORE INVIATO',p.audioSent,'data-flag="audioSent"')}${tick('flag',p.loudness?'LOUDNESS · OK':'LOUDNESS',p.loudness,'data-flag="loudness"')}${tick('flag','INGEST',p.ingest,'data-flag="ingest"')}</div><h2>Timecode</h2><div class="pa-tc-grid">${p.timecodes.map((tc,i)=>`<div>${field(`tc-${i}-in`,`IN ${i+1}`,tc.in,'text','placeholder="00:00:00:00"')}${field(`tc-${i}-out`,`OUT ${i+1}`,tc.out,'text','placeholder="00:00:00:00"')}</div>`).join('')}</div><label>Note e annotazioni<textarea rows="4" data-field="notes">${esc(p.notes)}</textarea></label><div class="pa-actions">${button('print','Stampa / PDF','primary')}${button('archive-current',sheet.archived?'Ripristina':'Archivia')}${button('delete-sheet','Elimina scheda','danger')}</div></article>`,'sheets');
+    renderFreeTasks();
+  }
+  function renderFreeTasks(){
+    const markup=`<section class="pa-free-section"><h2>Controlli liberi</h2><div class="pa-free-grid">${freeTasks(sheet.payload).map((t,i)=>`<div class="pa-free-row">${tick('free-task','',t.done,`data-index="${i}" aria-label="Completa controllo libero ${i+1}"`)}<label><span class="sr-only">Testo controllo libero ${i+1}</span><input data-free-field="${i}" value="${esc(t.text)}" placeholder="Scrivi un controllo…" aria-label="Testo controllo libero ${i+1}"></label></div>`).join('')}</div></section>`;
+    root.querySelector('.pa-check-grid').insertAdjacentHTML('afterend',markup);
   }
   function validateFields(){
     if(!sheet)return true;let valid=true;const fps=sheet.payload.fps;
-    root.querySelectorAll('[data-field="duration"], [data-field^="tc-"]').forEach(el=>{const ok=validateTimecode(el.value.trim(),fps);el.setAttribute('aria-invalid',String(!ok));if(!ok)valid=false;});
+    root.querySelectorAll('[data-field="duration"]').forEach(el=>{const ok=validateTimecode(el.value.trim(),fps);el.setAttribute('aria-invalid',String(!ok));if(!ok)valid=false;});
+    root.querySelectorAll('.pa-tc-editor').forEach(editor=>{
+      const inputs=[...editor.querySelectorAll('[data-tc-part]')];
+      const value=joinTimecodeParts(inputs.map(el=>el.value));const ok=validateTimecode(value,fps);
+      inputs.forEach(el=>el.setAttribute('aria-invalid',String(!ok)));if(!ok)valid=false;
+    });
     if(!valid)toast(`Controlla i timecode: HH:MM:SS:FF, fotogrammi da 00 a ${fps-1}.`);return valid;
   }
   function deletionTable(list,isArchived){return `<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Messa in onda</th><th>PT</th><th>Titolo</th>${DELETION_COLUMNS.map(([,label])=>`<th>${label}</th>`).join('')}<th>Azioni</th></tr></thead><tbody>${sorted(list).map(r=>`<tr data-row="${r.id}"><td><input aria-label="Messa in onda" type="date" data-row-field="broadcast" data-id="${r.id}" value="${esc(r.payload.broadcast)}"></td><td><input aria-label="Numero PT" class="pa-row-number" data-row-field="number" data-id="${r.id}" value="${esc(r.payload.number)}"></td><td><input aria-label="Titolo puntata" data-row-field="title" data-id="${r.id}" value="${esc(r.payload.title)}"></td>${DELETION_COLUMNS.map(([key,label])=>`<td>${tick('row-tick','',r.payload[key],`data-id="${r.id}" data-key="${key}" aria-label="${label} · PT ${esc(r.payload.number)}"`)}</td>`).join('')}<td>${button('archive-row',isArchived?'Ripristina':'Archivia','small',`data-id="${r.id}"`)}${button('delete-row','Elimina','danger small',`data-id="${r.id}"`)}</td></tr>`).join('')||'<tr><td colspan="10">Nessuna puntata.</td></tr>'}</tbody></table></div>`;}
   function deletionLists(){return `<div id="paDeletionActive">${deletionTable(rows.filter(r=>!r.archived&&matched(r)),false)}</div><details class="pa-archives" ${archived?'open':''}><summary>Archiviate (${rows.filter(r=>r.archived).length})</summary>${deletionTable(rows.filter(r=>r.archived&&matched(r)),true)}</details>`;}
-  function renderDeletions(){shell('PT e RVM eliminati',`<p class="pa-program-name">${esc(program.name)}</p><p class="pa-hint">Le spunte registrano il lavoro svolto. Nessun file viene cancellato. Dati indipendenti dalle schede di montaggio.</p>${listHead()}<div id="paList">${deletionLists()}</div>`,'program');root.querySelector('details').addEventListener('toggle',event=>{archived=event.target.open;});}
+  function renderDeletions(){shell('PT e RVM eliminati',`<p class="pa-program-name">${esc(program.name)}</p><p class="pa-hint">Le spunte registrano il lavoro svolto. Nessun file viene cancellato. Dati indipendenti dalle schede di montaggio.</p>${listHead()}<div class="pa-actions">${button('import-list','Importa elenco preparato')}<input id="paImportFile" type="file" accept=".json,application/json" hidden></div><div id="paList">${deletionLists()}</div>`,'program');root.querySelector('details').addEventListener('toggle',event=>{archived=event.target.open;});}
   async function insert(table,record){return await result(client.from(TABLE[table]).insert({...record,owner_id:user.id}).select('*').single());}
   async function newSheet(){
     if(!program.template){pendingNew=true;template=makeTemplate(program.name.toUpperCase().includes('PASSATO')?DEFAULT_TASKS:[],FINAL_TASKS);return renderTemplate();}
@@ -113,6 +135,7 @@ export function initPersonalArea({showView,toast}) {
   async function archiveRecord(table,record){record.archived=!record.archived;await save(table,record);if(!failed)await navigate(table);}
   async function guard(fn){try{await fn();}catch(error){fail(error);}}
   async function action(name,el){
+    if(importing)return toast('Attendi il completamento dell’importazione.');
     if(name==='recover'){
       const email=root.querySelector('[name="email"]').value.trim();if(!email)return toast('Inserisci prima la tua email.');
       if(!client)return toast('Supabase non disponibile.');
@@ -162,6 +185,10 @@ export function initPersonalArea({showView,toast}) {
       if(el.dataset.flag==='loudness')el.lastElementChild.textContent=on?'LOUDNESS · OK':'LOUDNESS';
       save('sheets',sheet);return;
     }
+    if(name==='free-task'){
+      sheet.payload.freeTasks=freeTasks(sheet.payload);const task=sheet.payload.freeTasks[Number(el.dataset.index)];task.done=!task.done;el.classList.toggle('checked',task.done);el.setAttribute('aria-pressed',String(task.done));el.querySelector('.pa-square').textContent=task.done?'X':'';save('sheets',sheet);return;
+    }
+    if(name==='import-list'){root.querySelector('#paImportFile').click();return;}
     if(name==='archive-sheet')return archiveRecord('sheets',rows.find(r=>r.id===el.dataset.id));
     if(name==='archive-current')return archiveRecord('sheets',sheet);
     if(name==='delete-sheet'){
@@ -183,26 +210,67 @@ export function initPersonalArea({showView,toast}) {
     }
     if(name==='print'){
       if(!validateFields()||!await flush())return;
-      buildPrint();document.body.dataset.printMode='personal';window.print();return;
+      buildPrint();appendFreePrint();document.body.dataset.printMode='personal';window.print();return;
     }
   }
   function buildPrint(){
     const p=sheet.payload;const checks=group=>p.template[group].map(t=>`<div><b class="pa-print-box">${p.checks[t.id]?'X':'&nbsp;'}</b>${esc(t.label)}</div>`).join('');
     document.querySelector('#personalPrint').innerHTML=`<header><span>${esc(program.name)}</span><strong>PT ${esc(p.number)}</strong></header><h1>${esc(p.title)}</h1><p class="pa-print-subtitle">${esc(p.subtitle)}</p>${p.ingest?'<p class="pa-ingested">INGESTATA</p>':''}<div class="pa-print-meta"><span><b>RX</b> ${esc(p.rx)}</span><span><b>M.O.</b> ${dateLabel(p.broadcast)}</span><span><b>DURATA</b> ${esc(p.duration)}</span></div><h2>Lavorazioni</h2><div class="pa-print-checks">${checks('main')}</div><h2>Controlli finali</h2><div class="pa-print-checks">${checks('final')}<div><b class="pa-print-box">${p.audioDone?'X':'&nbsp;'}</b>AUDIO AUTORE</div><div><b class="pa-print-box">${p.audioSent?'X':'&nbsp;'}</b>AUDIO AUTORE INVIATO</div><div><b>LOUDNESS</b> ${p.loudness?'OK':'—'}</div><div><b>INGEST</b> ${p.ingest?'INGESTATA':'—'}</div></div><h2>Timecode · ${p.fps} fps</h2><table><thead><tr><th>Parte</th><th>IN</th><th>OUT</th></tr></thead><tbody>${p.timecodes.map((tc,i)=>`<tr><td>${i+1}</td><td>${esc(tc.in)}</td><td>${esc(tc.out)}</td></tr>`).join('')}</tbody></table><h2>Note</h2><p class="pa-print-notes">${esc(p.notes)}</p>`;
   }
+  function appendFreePrint(){
+    document.querySelector('#personalPrint .pa-print-checks').insertAdjacentHTML('afterend',`<h2>Controlli liberi</h2><div class="pa-print-checks">${freeTasks(sheet.payload).map(t=>`<div><b class="pa-print-box">${t.done?'X':'&nbsp;'}</b><span>${esc(t.text)||'____________________________'}</span></div>`).join('')}</div>`);
+  }
+  root.addEventListener('change',event=>{
+    if(event.target.id!=='paImportFile')return;
+    const file=event.target.files?.[0];if(!file)return;
+    guard(async()=>{
+      if(importing||!user||!allowed||!program)return;
+      if(!await flush())return;
+      if(file.size>2_000_000)throw new Error('Il file è troppo grande. Usa l’elenco preparato.');
+      const data=JSON.parse(await file.text());const imported=validateImport(data);
+      const current=await result(client.from(TABLE.deletions).select('*').eq('program_id',program.id));
+      const missing=missingImportRows(imported,current);
+      if(!missing.length)return toast('Tutte le puntate del file sono già presenti: nessuna modifica.');
+      if(!confirm(`Importare ${missing.length} puntate in «${program.name}»? ${imported.length-missing.length} già presenti saranno saltate, senza cambiare dati o spunte.`))return;
+      importing=true;let added=0,skipped=imported.length-missing.length;
+      const owner=user.id,programId=program.id;
+      try{
+        for(const payload of missing){
+          const id=await importRowId(owner,programId,payload.number);
+          const {error}=await client.from(TABLE.deletions).insert({id,owner_id:owner,program_id:programId,payload,archived:false});
+          if(error&&error.code!=='23505')throw error;
+          error?skipped++:added++;
+          status(`Importazione… ${added+skipped} / ${imported.length}`);
+        }
+        toast(`Importate ${added} puntate; ${skipped} già presenti saltate.`);
+      }catch(error){throw new Error(`Importazione interrotta dopo ${added} inserimenti. Puoi riprovare senza duplicare le righe. ${errorMessage(error)}`);}
+      finally{importing=false;await navigate('deletions');}
+    });
+    event.target.value='';
+  });
   root.addEventListener('click',event=>{const el=event.target.closest('[data-action]');if(!el)return;guard(async()=>{el.disabled=true;try{await action(el.dataset.action,el);}finally{el.disabled=false;}});});
   root.addEventListener('input',event=>{
     const el=event.target;
+    if(el.dataset.tcPart!==undefined&&sheet){el.value=el.value.replace(/\D/g,'').slice(0,2);updateTimecode(el.closest('.pa-tc-editor'));return;}
     if(el.matches('.pa-sheet textarea'))growFields();
     if(el.id==='paSearch'){search=el.value;root.querySelector('#paList').innerHTML=route==='sheets'?sheetRows():deletionLists();return;}
     if(el.dataset.template){const item=template[el.dataset.template].find(t=>t.id===el.dataset.id);item.label=el.value;return;}
+    if(el.dataset.freeField!==undefined&&sheet){sheet.payload.freeTasks=freeTasks(sheet.payload);sheet.payload.freeTasks[Number(el.dataset.freeField)].text=el.value;scheduleSave('sheets',sheet);return;}
     if(el.dataset.field && sheet){
       const key=el.dataset.field;if(key.startsWith('tc-')){const [,i,side]=key.split('-');sheet.payload.timecodes[Number(i)][side]=el.value;}else sheet.payload[key]=key==='fps'?Number(el.value):el.value;
       scheduleSave('sheets',sheet);
     }
     if(el.dataset.rowField){const row=rows.find(r=>r.id===el.dataset.id);row.payload[el.dataset.rowField]=el.value;scheduleSave('deletions',row);}
   });
-  root.addEventListener('focusout',event=>{if(event.target.matches('[data-field="duration"], [data-field^="tc-"]'))validateFields();});
+  root.addEventListener('focusin',event=>{if(event.target.matches('[data-tc-part]'))event.target.select();});
+  root.addEventListener('focusout',event=>{
+    if(event.target.matches('[data-field="duration"]'))validateFields();
+    if(event.target.matches('[data-tc-part]')){
+      const el=event.target,editor=el.closest('.pa-tc-editor');
+      if(el.value)el.value=el.value.padStart(2,'0');
+      if(!editor.contains(event.relatedTarget))validateFields();
+    }
+  });
   new MutationObserver(()=>{if(route==='sheet')requestAnimationFrame(growFields);}).observe(root,{childList:true,subtree:true});
   window.addEventListener('resize',()=>{if(route==='sheet')growFields();});
   root.addEventListener('toggle',event=>{if(event.target.matches('.pa-archives'))archived=event.target.open;},true);

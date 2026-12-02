@@ -1,5 +1,11 @@
 # DVS Utility
 
+## V5.1.2 — Timecode a segmenti e ordine PT
+
+Montaggio puntate: tre IN e tre OUT sono suddivisi in H, MM, SS, FR. Tab passa al segmento successivo, Shift+Tab torna indietro. Le cifre singole ricevono lo zero iniziale quando si lascia il campo. I timecode rimangono salvati come HH:MM:SS:FF e i valori già esistenti sono conservati. La durata resta nel suo campo attuale.
+
+Elenco Montaggio puntate e archiviate: ordinamento crescente per numero PT (2 prima di 10), schede senza numero in fondo; a parità di numero, per titolo. Restano i due controlli liberi, IN LAVORAZIONE e l'importazione della 5.1.1. Nessun nuovo SQL.
+
 ## Versione 4.6.2 — Miniature nella barra laterale
 
 Le sei immagini originali della home sostituiscono le precedenti icone laterali,
@@ -217,4 +223,12 @@ Blocco dello zoom accidentale da doppio tocco/clic, gesture pinch, Ctrl/Command 
 Nuova voce Accedi sopra Informazioni, login email/password riservato agli utenti abilitati, Rimani connesso, recupero password ed Esci. Dashboard personale con programmi, modelli di montaggio per programma e copia delle etichette per ogni nuova scheda. Spunte verdi, audio autore completato/inviato, RX, data M.O., PT, durata, tre IN/OUT, INGESTATA, Loudness OK, note, archivia/ripristina, eliminazione con conferma e Stampa/PDF. Tabella separata PT/RVM eliminati con ricerca e archivio espandibile.
 
 Leggere **ATTIVAZIONE_AREA_PERSONALE.md**. Eseguire solo il nuovo SQL **007_personal_area.sql** e abilitare il proprio account. Nessuna modifica alle tabelle o ai file Supabase esistenti. I moduli precedenti e le loro migrazioni sono conservati. La nuova sessione autenticata è isolata dal client pubblico.
+
+# V5.1.1
+
+Due controlli liberi con testo e X verde, personali per ogni scheda (anche quelle già create), inclusi in stampa. Nell'elenco operativo IN LAVORAZIONE compare in verde al centro solo se il numero PT contiene un valore; non compare in archivio.
+
+Per il vecchio elenco Passato e Presente: scarica separatamente IMPORTA_PASSATO_E_PRESENTE.json, entra nel programma giusto > PT e RVM eliminati > Importa elenco preparato e seleziona il file. Conferma l'importazione. Sono presenti 37 righe (PT 24–60), incluse quelle con solo numero. Le date e tutte le spunte provengono dal foglio Excel. Le righe già presenti con lo stesso numero (anche archiviate) sono saltate senza aggiornamenti. L'operazione non archivia automaticamente e non modifica Montaggio puntate. In caso di interruzione si può riprovare: identificatori deterministici prevengono duplicati delle righe importate. NON caricare il JSON su GitHub: contiene l'elenco di lavoro e va scelto solo nell'app autenticata.
+
+Nessun nuovo SQL rispetto alla V5.1. I campi aggiuntivi usano il payload già presente. Nessuna modifica remota è stata eseguita.
 

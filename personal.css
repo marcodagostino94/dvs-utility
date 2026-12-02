@@ -1,5 +1,20 @@
 #personalPrint {display:none}
 @media screen {
+ .pa-tc-editor {margin:0 0 16px;padding:0;border:0;min-width:0}
+ .pa-tc-editor legend {font-size:13px;font-weight:650;margin-bottom:8px}
+ .pa-tc-parts {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ .pa-tc-parts label {margin:0;font-size:12px;gap:4px;text-align:center}
+ .pa-tc-parts input {padding:10px 2px;text-align:center;font-size:16px;min-width:0;width:100%}
+ .pa-sheet-row {display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+ .pa-sheet-row>.pa-button {justify-self:end}
+ .pa-progress {color:#168546;font-size:14px;font-weight:800;text-align:center;letter-spacing:.04em}
+ .pa-free-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .pa-free-row {display:flex;align-items:center;gap:8px;min-width:0}
+ .pa-free-row .pa-check {padding:8px;flex-shrink:0}
+ .pa-free-row .pa-check>span:empty:last-child {display:none}
+ .pa-free-row label {margin:0;flex:1;min-width:0}
+ .pa-free-row .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ @media(max-width:760px){.pa-sheet-row{grid-template-columns:minmax(0,1fr) auto}.pa-progress{grid-row:2;grid-column:1/-1}.pa-free-grid{grid-template-columns:1fr}}
  .personal-view {color:#f4f6f5}
  .personal-view .module-content {padding-bottom:60px}
  .pa-toolbar {display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:26px}
