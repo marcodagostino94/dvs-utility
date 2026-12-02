@@ -14,6 +14,16 @@ export function freeTasks(payload) {
 }
 export function isInProgress(payload) { return String(payload.number??'').trim().length>0; }
 export function timecodeParts(value) {const parts=String(value||'').split(':');return Array.from({length:4},(_,i)=>parts[i]||'');}
+export function sheetExclusions(payload) {
+  const fps=payload.fps||25;
+  const frames=tc=>tc.split(':').reduce((n,v,i)=>i===3?n*fps+Number(v):n*60+Number(v),0);
+  return (payload.timecodes||[]).flatMap((tc,i)=>{
+    const from=String(tc.in||'').trim(),to=String(tc.out||'').trim();
+    if(!from&&!to)return [];
+    if(!validateTimecode(from,fps)||!validateTimecode(to,fps)||!from||!to||frames(to)<=frames(from))throw new Error(`Controlla IN/OUT ${i+1}: servono due timecode validi, con OUT successivo a IN.`);
+    return [{from,to}];
+  });
+}
 export function joinTimecodeParts(parts) {return parts.every(p=>!p.trim())?'':parts.map(p=>p.trim()?p.trim().padStart(2,'0'):'').join(':');}
 export function sortSheetRows(rows) {
   return [...rows].sort((a,b)=>{

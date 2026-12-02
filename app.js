@@ -28,6 +28,7 @@ let videoRows = [];
 let currentVideoSavedId = null;
 let videoBatchItems = [];
 let episodeBatchItems = [];
+let pendingEpisodeSheet = null;
 let batchSequence = 0;
 let historyOrigin = "audio";
 let historyItems = [];
@@ -46,6 +47,7 @@ function toast(message) {
 }
 
 function showView(name) {
+  if(name !== 'episode') clearEpisodeSheetContext();
   $("#openPersonalNav").classList.toggle("active", name === "personal");
   Object.entries(views).forEach(([key, view]) => view.classList.toggle("active", key === name));
   const inAudio = name === "audio" || (name === "history" && historyOrigin === "audio");
@@ -322,10 +324,33 @@ function renderBatch(type) {
 
 // DCP PUNTATE — rapporto unico immagini + musiche
 function showEpisodeLanding() {
+  clearEpisodeSheetContext();
   $("#episodeEntryGrid").classList.remove("hidden");
   $("#episodeWorkspace").classList.add("hidden");
   $("#episodeBackButton").classList.add("hidden");
   showView("episode");
+}
+
+function clearEpisodeSheetContext() {
+  pendingEpisodeSheet=null;
+  document.querySelector('#episodeSheetNotice')?.remove();
+}
+
+function openEpisodeFromSheet(context) {
+  showEpisodeLanding();
+  pendingEpisodeSheet=structuredClone(context);
+  const notice=document.createElement('p');notice.id='episodeSheetNotice';notice.className='pa-handoff-notice';
+  notice.textContent=context.exclusions.length?`${context.exclusions.length} intervalli IN/OUT dalla scheda saranno inseriti nelle esclusioni dopo il caricamento EDL. Potrai modificarli prima di generare il DCP.`:'Carica l’EDL della puntata. Nessun intervallo da escludere è stato indicato nella scheda.';
+  $('#episodeEntryGrid').before(notice);
+}
+
+function openLoudnessFromSheet() {
+  if(loudnessTask)return toast('Attendi il completamento dell’operazione loudness in corso.');
+  if(loudnessFile&&!confirm('Aprire un nuovo controllo loudness? Il file e i risultati attualmente caricati verranno rimossi da questa schermata.'))return;
+  loudnessFile=null;loudnessWav=null;loudnessAnalysis=null;loudnessNormalizedBlob=null;
+  $('#loudnessFileInput').value='';
+  $('#loudnessDropZone').classList.remove('hidden');$('#loudnessWorkspace').classList.add('hidden');
+  showView('loudness');
 }
 
 function newEpisodeRange() {
@@ -352,24 +377,27 @@ function episodeDurationInfo(item) {
 }
 
 async function loadEpisodeBatch(files) {
+  const context=pendingEpisodeSheet?structuredClone(pendingEpisodeSheet):null;
   const candidates = (Array.isArray(files) ? files : [files]).filter((file) => file && /\.(edl|txt)$/i.test(file.name));
   if (!candidates.length) return toast("Seleziona almeno un file EDL valido");
   const items = [];
   for (const file of candidates) {
     try {
-      const parsed = parseEdl(await file.text(), 25);
+      const parsed = parseEdl(await file.text(), context?.fps || 25);
+      if(context?.exclusions.length && parsed.fps !== context.fps){toast(`EDL a ${parsed.fps} fps e scheda a ${context.fps} fps: correggi il frame rate prima di trasferire i timecode.`);continue;}
       if (!parsed.intervals.length) continue;
       const remembered = readSavedTracks("dvs-audio-tracks").filter((track) => parsed.audioTracks.includes(track));
       items.push({
         id: `batch-episode-${++batchSequence}`, type: "episode", file, parsed,
         title: parsed.title || file.name.replace(/\.[^.]+$/, ""),
         selectedAudioTracks: new Set(remembered.length ? remembered : parsed.audioTracks),
-        selectedVideoTracks: new Set(parsed.videoTracks), exclusions: [newEpisodeRange()],
+        selectedVideoTracks: new Set(parsed.videoTracks), exclusions: context?.exclusions.length ? context.exclusions.map(range=>({...newEpisodeRange(),...range})) : [newEpisodeRange()],
         audioRows: [], videoRows: [], generated: false, savedId: null, search: ""
       });
     } catch { /* Un EDL non leggibile non blocca gli altri file. */ }
   }
   if (!items.length) return toast("Nessuno degli EDL selezionati contiene eventi leggibili");
+  clearEpisodeSheetContext();
   episodeBatchItems = items;
   $("#episodeEntryGrid").classList.add("hidden");
   $("#episodeWorkspace").classList.remove("hidden");
@@ -1479,4 +1507,4 @@ function downloadCsv(title, rows) {
 }
 
 renderCalculator();
-initPersonalArea({ showView, toast });
+initPersonalArea({ showView, toast, openEpisodeFromSheet, openLoudnessFromSheet });

@@ -1,5 +1,9 @@
 #personalPrint {display:none}
 @media screen {
+ .pa-check-tool {display:flex;align-items:center;gap:8px;min-width:0}
+ .pa-check-tool>.pa-check {flex:1;min-width:0}
+ .pa-check-tool>.pa-button {flex-shrink:0;font-size:13px;padding:9px 10px;background:#1a9c5815;border-color:#1a9c5844;color:#147840;font-weight:700}
+ .pa-handoff-notice {padding:16px 20px;border:1px solid #32d87455;border-radius:16px;color:#d4f4e0;background:#32d87415;line-height:1.5;margin:0 0 20px;font-size:15px}
  .pa-tc-editor {margin:0 0 16px;padding:0;border:0;min-width:0}
  .pa-tc-editor legend {font-size:13px;font-weight:650;margin-bottom:8px}
  .pa-tc-parts {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}

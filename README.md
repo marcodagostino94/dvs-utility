@@ -1,5 +1,13 @@
 # DVS Utility
 
+## V5.1.3 — Dalla scheda agli strumenti DCP e Loudness
+
+Montaggio puntate: Genera DCP accanto alla spunta DCP apre DCP Puntate per caricare l'EDL. Le coppie IN/OUT complete vengono copiate negli intervalli DA–A da escludere (fino a tre), applicati a ogni EDL selezionato in quel caricamento. Sono modificabili prima di generare. Coppie parziali, invertite o non valide bloccano il trasferimento con un avviso. Il frame rate della scheda viene usato come valore di default in assenza di indicazione nell'EDL; un frame rate esplicito incompatibile impedisce di applicare le esclusioni.
+
+Il trasferimento non modifica il titolo ricavato dall'EDL, gli storici, i DCP già generati o i timecode della scheda. Viene consumato al primo caricamento riuscito, cancellato uscendo dal modulo o tornando alla sua schermata iniziale. Nessun collegamento persistente con i DCP pubblici viene creato.
+
+Analizza accanto a Loudness apre la pagina per caricare il WAV. Se è già presente un altro file, chiede conferma prima di liberare il precedente controllo locale; se è in corso un'analisi/normalizzazione, invita ad attendere. Non avvia l'analisi da solo e non imposta automaticamente le spunte DCP o Loudness OK. Salvataggio della scheda completato prima del cambio pagina. Nessun nuovo SQL.
+
 ## V5.1.2 — Timecode a segmenti e ordine PT
 
 Montaggio puntate: tre IN e tre OUT sono suddivisi in H, MM, SS, FR. Tab passa al segmento successivo, Shift+Tab torna indietro. Le cifre singole ricevono lo zero iniziale quando si lascia il campo. I timecode rimangono salvati come HH:MM:SS:FF e i valori già esistenti sono conservati. La durata resta nel suo campo attuale.

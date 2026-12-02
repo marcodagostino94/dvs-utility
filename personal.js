@@ -1,4 +1,4 @@
-import { DEFAULT_TASKS, FINAL_TASKS, DELETION_COLUMNS, makeTemplate, makeSheet, validateTimecode, freeTasks, isInProgress, validateImport, missingImportRows, importRowId, timecodeParts, joinTimecodeParts, sortSheetRows } from './personal-model.js';
+import { DEFAULT_TASKS, FINAL_TASKS, DELETION_COLUMNS, makeTemplate, makeSheet, validateTimecode, freeTasks, isInProgress, validateImport, missingImportRows, importRowId, timecodeParts, joinTimecodeParts, sortSheetRows, sheetExclusions } from './personal-model.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TABLE = {programs:'utility_personal_programs',sheets:'utility_personal_sheets',deletions:'utility_personal_deletions'};
@@ -6,7 +6,7 @@ const button = (action,label,cls='',attrs='') => `<button type="button" class="p
 const tick = (action,label,on,attrs='') => `<button type="button" class="pa-check ${on?'checked':''}" data-action="${action}" aria-pressed="${!!on}" ${attrs}><span class="pa-square">${on?'X':''}</span><span>${esc(label)}</span></button>`;
 const dateLabel = value => value ? value.split('-').reverse().join('/') : '—';
 
-export function initPersonalArea({showView,toast}) {
+export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudnessFromSheet}) {
   const root=document.querySelector('#personalRoot');
   const nav=document.querySelector('#openPersonalNav');
   let client,user=null,allowed=false,program=null,sheet=null,rows=[],programs=[],template=null;
@@ -109,6 +109,18 @@ export function initPersonalArea({showView,toast}) {
     route='sheet';const p=sheet.payload;
     shell('Scheda puntata',`<p class="pa-program-name">${esc(program.name)}</p><article class="pa-panel pa-sheet"><div class="pa-sheet-top"><label>Titolo<textarea rows="2" class="pa-title" data-field="title">${esc(p.title)}</textarea></label><label class="pa-rx">RX · Date registrazione<textarea rows="2" data-field="rx" placeholder="Una o più date">${esc(p.rx)}</textarea></label></div><label>Sottotitolo<textarea rows="2" class="pa-subtitle" data-field="subtitle">${esc(p.subtitle)}</textarea></label><p class="pa-ingested ${p.ingest?'':'hidden'}" id="paIngestBadge">INGESTATA</p><div class="pa-meta-grid">${field('number','PT',p.number,'text','class="pa-number"')}${field('broadcast','M.O. · Data messa in onda',p.broadcast,'date')}${field('duration','Durata · HH:MM:SS:FF',p.duration,'text','placeholder="00:00:00:00"')}<label>Frame rate<select data-field="fps">${[24,25,30,60].map(f=>`<option value="${f}" ${p.fps===f?'selected':''}>${f} fps</option>`).join('')}</select></label></div><h2>Lavorazioni</h2><div class="pa-check-grid">${p.template.main.map(t=>tick('task',t.label,p.checks[t.id],`data-id="${t.id}"`)).join('')}</div><h2>Controlli finali</h2><div class="pa-check-grid">${p.template.final.map(t=>tick('task',t.label,p.checks[t.id],`data-id="${t.id}"`)).join('')}${tick('flag','AUDIO AUTORE',p.audioDone,'data-flag="audioDone"')}${tick('flag','AUDIO AUTORE INVIATO',p.audioSent,'data-flag="audioSent"')}${tick('flag',p.loudness?'LOUDNESS · OK':'LOUDNESS',p.loudness,'data-flag="loudness"')}${tick('flag','INGEST',p.ingest,'data-flag="ingest"')}</div><h2>Timecode</h2><div class="pa-tc-grid">${p.timecodes.map((tc,i)=>`<div>${field(`tc-${i}-in`,`IN ${i+1}`,tc.in,'text','placeholder="00:00:00:00"')}${field(`tc-${i}-out`,`OUT ${i+1}`,tc.out,'text','placeholder="00:00:00:00"')}</div>`).join('')}</div><label>Note e annotazioni<textarea rows="4" data-field="notes">${esc(p.notes)}</textarea></label><div class="pa-actions">${button('print','Stampa / PDF','primary')}${button('archive-current',sheet.archived?'Ripristina':'Archivia')}${button('delete-sheet','Elimina scheda','danger')}</div></article>`,'sheets');
     renderFreeTasks();
+    renderToolLinks();
+  }
+  function renderToolLinks(){
+    const dcp=[...sheet.payload.template.main,...sheet.payload.template.final].find(t=>t.label.trim().toUpperCase()==='DCP');
+    const attach=(check,action,label)=>{
+      const wrapper=document.createElement('div');wrapper.className='pa-check-tool';
+      if(check){check.replaceWith(wrapper);wrapper.append(check);}else root.querySelector('.pa-sheet .pa-actions').before(wrapper);
+      wrapper.insertAdjacentHTML('beforeend',button(action,label));
+    };
+    const dcpCheck=dcp?[...root.querySelectorAll('[data-action="task"]')].find(el=>el.dataset.id===dcp.id):null;
+    attach(dcpCheck,'generate-dcp','Genera DCP');
+    attach(root.querySelector('[data-flag="loudness"]'),'analyze-sheet','Analizza');
   }
   function renderFreeTasks(){
     const markup=`<section class="pa-free-section"><h2>Controlli liberi</h2><div class="pa-free-grid">${freeTasks(sheet.payload).map((t,i)=>`<div class="pa-free-row">${tick('free-task','',t.done,`data-index="${i}" aria-label="Completa controllo libero ${i+1}"`)}<label><span class="sr-only">Testo controllo libero ${i+1}</span><input data-free-field="${i}" value="${esc(t.text)}" placeholder="Scrivi un controllo…" aria-label="Testo controllo libero ${i+1}"></label></div>`).join('')}</div></section>`;
@@ -187,6 +199,15 @@ export function initPersonalArea({showView,toast}) {
     }
     if(name==='free-task'){
       sheet.payload.freeTasks=freeTasks(sheet.payload);const task=sheet.payload.freeTasks[Number(el.dataset.index)];task.done=!task.done;el.classList.toggle('checked',task.done);el.setAttribute('aria-pressed',String(task.done));el.querySelector('.pa-square').textContent=task.done?'X':'';save('sheets',sheet);return;
+    }
+    if(name==='generate-dcp'){
+      const exclusions=sheetExclusions(sheet.payload);
+      if(!await flush())return;
+      openEpisodeFromSheet({exclusions:structuredClone(exclusions),fps:sheet.payload.fps||25});return;
+    }
+    if(name==='analyze-sheet'){
+      if(!await flush())return;
+      openLoudnessFromSheet();return;
     }
     if(name==='import-list'){root.querySelector('#paImportFile').click();return;}
     if(name==='archive-sheet')return archiveRecord('sheets',rows.find(r=>r.id===el.dataset.id));
