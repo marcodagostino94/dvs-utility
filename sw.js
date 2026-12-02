@@ -1,4 +1,4 @@
-const CACHE = "dvs-utility-v5.1.3";
+const CACHE = "dvs-utility-v5.1.4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -19,6 +19,8 @@ const ASSETS = [
   "./app-zoom.js",
   "./print-titles.js",
   "./personal.js",
+  "./program-logos.js",
+  "./assets/tools/Area_Personale.png",
   "./personal-model.js",
   "./personal.css",
   "./assets/tools/Strumenti.png",

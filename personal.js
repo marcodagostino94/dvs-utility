@@ -1,4 +1,5 @@
 import { DEFAULT_TASKS, FINAL_TASKS, DELETION_COLUMNS, makeTemplate, makeSheet, validateTimecode, freeTasks, isInProgress, validateImport, missingImportRows, importRowId, timecodeParts, joinTimecodeParts, sortSheetRows, sheetExclusions } from './personal-model.js';
+import { LOGO_BUCKET, uploadProgramLogo, validateLogo } from './program-logos.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TABLE = {programs:'utility_personal_programs',sheets:'utility_personal_sheets',deletions:'utility_personal_deletions'};
@@ -12,6 +13,8 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
   let client,user=null,allowed=false,program=null,sheet=null,rows=[],programs=[],template=null;
   let route='login',archived=false,pendingNew=false,recovery=false,search='',queue=Promise.resolve(),pending=0,failed=null,loadToken=0,importing=false;
   const drafts=new Map();
+  const logoUrls=new Map();let logoBusy=false;
+  function clearLogoUrls(){for(const url of logoUrls.values())URL.revokeObjectURL(url);logoUrls.clear();}
   const memory=new Map();
   const rememberKey='dvs-personal-remember';
   // Separate client/storage key: public DCP/PDF requests never acquire this session.
@@ -50,12 +53,12 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
     drafts.set(key,{table,record,timer:setTimeout(()=>save(table,record),450)});status('Salvataggio…');
   }
   async function flush(){for(const draft of [...drafts.values()])save(draft.table,draft.record);await queue;if(failed){fail(failed.error);return false;}return true;}
-  window.addEventListener('beforeunload',event=>{if(pending||drafts.size||failed||importing){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(pending||drafts.size||failed||importing||logoBusy){event.preventDefault();event.returnValue='';}});
   function shell(title,body,back='programs',eyebrow='AREA PERSONALE') {
     root.innerHTML=`<div class="pa-toolbar"><div>${back?button('back','‹ Indietro','',`data-to="${back}"`):''}</div><div class="pa-toolbar-right"><span class="pa-save-status" role="status" aria-live="polite">${pending?'Salvataggio…':failed?'Salvataggio non riuscito':user?'Salvato':''}</span>${button('retry','Riprova','',failed?'':'hidden')}${user?button('logout','Esci'):''}</div></div><div class="module-heading"><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1></div>${body}`;
   }
   function activate(){showView('personal');document.querySelector('#iphoneSectionTitle').textContent='AREA PERSONALE';}
-  async function open(){if(importing)return toast('Attendi il completamento dell’importazione.');activate();if(recovery)return renderRecovery();if(user&&allowed)return navigate('programs');renderLogin();}
+  async function open(){if(importing||logoBusy)return toast('Attendi il completamento dell’operazione.');activate();if(recovery)return renderRecovery();if(user&&allowed)return navigate('programs');renderLogin();}
   nav.addEventListener('click',()=>guard(open));
   // Mobile entry is discreet and sits in the existing information page.
   const info=document.querySelector('#infoView');
@@ -74,7 +77,16 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
     try{
       if(!user||!allowed)return renderLogin();
       route=next;search='';
-      if(next==='programs'){programs=await result(client.from(TABLE.programs).select('*').order('name'));if(token!==loadToken)return;renderPrograms();}
+      if(next==='programs'){
+        programs=await result(client.from(TABLE.programs).select('*').order('name'));
+        const currentPaths=new Set(programs.map(p=>p.logo_path).filter(Boolean));for(const [path,url] of logoUrls)if(!currentPaths.has(path)){URL.revokeObjectURL(url);logoUrls.delete(path);}
+        await Promise.all(programs.map(async p=>{
+          if(!p.logo_path)return;
+          if(logoUrls.has(p.logo_path)){p.logoUrl=logoUrls.get(p.logo_path);return;}
+          try{const blob=await result(client.storage.from(LOGO_BUCKET).download(p.logo_path));const url=URL.createObjectURL(blob);logoUrls.set(p.logo_path,url);p.logoUrl=url;}catch{p.logoError=true;}
+        }));
+        if(token!==loadToken)return;renderPrograms();
+      }
       else if(next==='program')renderProgram();
       else if(next==='sheets'||next==='deletions'){
         rows=await result(client.from(TABLE[next]).select('*').eq('program_id',program.id).order('created_at'));if(token!==loadToken)return;
@@ -82,7 +94,7 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
       }
     }catch(error){fail(error);}
   }
-  function renderPrograms(){shell('I tuoi programmi',`<div class="pa-actions">${button('add-program','+ Nuovo programma','primary')}</div><div class="pa-grid">${programs.map(p=>`<div class="pa-program"><button type="button" class="pa-program-open" data-action="program" data-id="${p.id}"><span class="pa-program-symbol">▦</span><strong>${esc(p.name)}</strong></button>${button('rename-program','Rinomina','small',`data-id="${p.id}"`)}</div>`).join('')||'<p class="pa-empty">Crea il tuo primo programma.</p>'}</div>`,'');}
+  function renderPrograms(){shell('I tuoi programmi',`<div class="pa-actions">${button('add-program','+ Nuovo programma','primary')}</div><input id="paProgramLogoFile" type="file" accept="image/png,.png" hidden><div class="pa-grid">${programs.map(p=>`<div class="pa-program pa-program-card"><button type="button" class="pa-program-open" data-action="program" data-id="${p.id}"><strong>${esc(p.name)}</strong>${p.logoUrl?`<img class="pa-program-logo" src="${esc(p.logoUrl)}" alt="" aria-hidden="true">`:''}</button><div class="pa-program-controls">${button('rename-program','Rinomina','small',`data-id="${p.id}"`)}${button('upload-logo',p.logo_path?'Sostituisci PNG':'Carica logo PNG','small',`data-id="${p.id}"`)}${p.logo_path?button('remove-logo','Rimuovi logo','small',`data-id="${p.id}"`):''}</div>${p.logoError?'<p class="pa-logo-error">Logo non disponibile: riprova riaprendo questa pagina.</p>':''}</div>`).join('')||'<p class="pa-empty">Crea il tuo primo programma.</p>'}</div>`,'');}
   function renderProgram(){shell(program.name,`<div class="pa-grid"><button class="pa-program pa-module" data-action="mount"><strong>Montaggio puntate</strong><span>Schede e avanzamento lavorazioni</span></button><button class="pa-program pa-module" data-action="deletions"><strong>PT e RVM eliminati</strong><span>Elenco operativo indipendente</span></button></div>`);}
   function listHead(){return `<div class="pa-actions">${button(route==='sheets'?'new-sheet':'new-row',route==='sheets'?'+ Nuova scheda':'+ Nuova puntata','primary')}${route==='sheets'?button('configure','Configura scheda'):''}${route==='sheets'?button('archives',archived?'In lavorazione':'Archiviate'):''}</div><label class="pa-search">Cerca puntata<input id="paSearch" type="search" value="${esc(search)}" placeholder="Numero o titolo"></label>`;}
   function matched(row){return `${row.payload.number||''} ${row.payload.title||''}`.toLocaleLowerCase('it').includes(search.toLocaleLowerCase('it'));}
@@ -147,6 +159,7 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
   async function archiveRecord(table,record){record.archived=!record.archived;await save(table,record);if(!failed)await navigate(table);}
   async function guard(fn){try{await fn();}catch(error){fail(error);}}
   async function action(name,el){
+    if(logoBusy)return toast('Attendi il salvataggio del logo.');
     if(importing)return toast('Attendi il completamento dell’importazione.');
     if(name==='recover'){
       const email=root.querySelector('[name="email"]').value.trim();if(!email)return toast('Inserisci prima la tua email.');
@@ -157,7 +170,7 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
     if(name==='logout'){
       if(!await flush())return;
       const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;
-      user=null;allowed=false;program=null;sheet=null;rows=[];programs=[];root.replaceChildren();nav.querySelector('.personal-nav-label').textContent='Accedi';mobile.textContent='Accedi all’area personale';showView('home');return;
+      clearLogoUrls();user=null;allowed=false;program=null;sheet=null;rows=[];programs=[];root.replaceChildren();nav.querySelector('.personal-nav-label').textContent='Accedi';mobile.textContent='Accedi all’area personale';showView('home');return;
     }
     if(name==='retry'){if(failed){const f=failed;await save(f.table,f.record);}return;}
     if(!user||!allowed)throw new Error('Accedi con il tuo account abilitato.');
@@ -169,6 +182,20 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
     if(name==='rename-program'){
       const p=programs.find(p=>p.id===el.dataset.id);const value=prompt('Nome del programma',p.name);if(!value?.trim())return;
       await result(client.from(TABLE.programs).update({name:value.trim(),updated_at:new Date().toISOString()}).eq('id',p.id));return navigate('programs');
+    }
+    if(name==='upload-logo'){
+      const input=root.querySelector('#paProgramLogoFile');input.dataset.programId=el.dataset.id;input.click();return;
+    }
+    if(name==='remove-logo'){
+      const p=programs.find(p=>p.id===el.dataset.id);if(!p?.logo_path)return;
+      if(!confirm(`Rimuovere il logo di «${p.name}»? Il programma e le schede rimangono invariati.`))return;
+      logoBusy=true;
+      try{
+        await result(client.from(TABLE.programs).update({logo_path:null,updated_at:new Date().toISOString()}).eq('id',p.id).eq('owner_id',user.id).select('id').single());
+        await client.storage.from(LOGO_BUCKET).remove([p.logo_path]).catch(()=>{});
+        if(logoUrls.has(p.logo_path)){URL.revokeObjectURL(logoUrls.get(p.logo_path));logoUrls.delete(p.logo_path);}
+      }finally{logoBusy=false;}
+      return navigate('programs');
     }
     if(name==='program'){program=programs.find(p=>p.id===el.dataset.id);return navigate('program');}
     if(name==='mount'){archived=false;return navigate('sheets');}
@@ -242,6 +269,21 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
     document.querySelector('#personalPrint .pa-print-checks').insertAdjacentHTML('afterend',`<h2>Controlli liberi</h2><div class="pa-print-checks">${freeTasks(sheet.payload).map(t=>`<div><b class="pa-print-box">${t.done?'X':'&nbsp;'}</b><span>${esc(t.text)||'____________________________'}</span></div>`).join('')}</div>`);
   }
   root.addEventListener('change',event=>{
+    if(event.target.id==='paProgramLogoFile'){
+      const file=event.target.files?.[0],p=programs.find(p=>p.id===event.target.dataset.programId);
+      if(!file||!p||logoBusy)return;event.target.value='';
+      guard(async()=>{
+        if(!user||!allowed||!await flush())return;logoBusy=true;
+        try{
+          await validateLogo(file);
+          const preview=URL.createObjectURL(file);
+          try{await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve();image.onerror=()=>reject(new Error('Il PNG non è leggibile.'));image.src=preview;});}finally{URL.revokeObjectURL(preview);}
+          status('Caricamento logo…');await uploadProgramLogo(client,user.id,p,file);
+          toast('Logo salvato.');
+        }finally{logoBusy=false;}
+        await navigate('programs');
+      });return;
+    }
     if(event.target.id!=='paImportFile')return;
     const file=event.target.files?.[0];if(!file)return;
     guard(async()=>{
@@ -314,7 +356,7 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
   if(client){
     client.auth.onAuthStateChange((event,session)=>{
       if(event==='PASSWORD_RECOVERY'){user=session?.user;recovery=true;setTimeout(renderRecovery,0);}
-      if(event==='SIGNED_OUT'){user=null;allowed=false;nav.querySelector('.personal-nav-label').textContent='Accedi';if(route!=='login'&&document.querySelector('#personalView').classList.contains('active'))setTimeout(()=>{root.replaceChildren();renderLogin();},0);}
+      if(event==='SIGNED_OUT'){clearLogoUrls();user=null;allowed=false;nav.querySelector('.personal-nav-label').textContent='Accedi';if(route!=='login'&&document.querySelector('#personalView').classList.contains('active'))setTimeout(()=>{root.replaceChildren();renderLogin();},0);}
     });
     client.auth.getSession().then(async({data,error})=>{if(error)return;user=data.session?.user||null;if(user)try{await authorize();}catch{allowed=false;}});
   }

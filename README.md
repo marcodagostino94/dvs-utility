@@ -1,5 +1,13 @@
 # DVS Utility
 
+## V5.1.4 — Icona accesso e loghi programmi
+
+Icona originale con chiave rossa nella barra laterale, senza ritocchi. Nella dashboard personale i programmi non mostrano più il simbolo generico: nome in alto a sinistra e logo PNG in basso a destra, proporzioni e trasparenza conservate. Pulsanti Carica logo PNG, Sostituisci PNG e Rimuovi logo (con conferma).
+
+Eseguire SOLO `database/008_program_logos.sql` se l'area personale 007 è già attiva. Aggiunge `logo_path` ai programmi e il bucket privato dedicato `utility-program-logos`, con permessi limitati al proprietario autenticato e abilitato. Non modifica altri bucket o archivi. PNG massimo 2 MB. Le immagini originali non vengono convertite o ridisegnate. Il nuovo logo viene caricato prima di aggiornare il programma; se l'aggiornamento fallisce il vecchio logo resta associato. Le immagini vengono lette con la sessione autenticata, non con URL pubblici; sono disponibili sugli altri Mac accedendo allo stesso account.
+
+Nessuna modifica remota eseguita: SQL e pubblicazione rimangono a cura dell'utente.
+
 ## V5.1.3 — Dalla scheda agli strumenti DCP e Loudness
 
 Montaggio puntate: Genera DCP accanto alla spunta DCP apre DCP Puntate per caricare l'EDL. Le coppie IN/OUT complete vengono copiate negli intervalli DA–A da escludere (fino a tre), applicati a ogni EDL selezionato in quel caricamento. Sono modificabili prima di generare. Coppie parziali, invertite o non valide bloccano il trasferimento con un avviso. Il frame rate della scheda viene usato come valore di default in assenza di indicazione nell'EDL; un frame rate esplicito incompatibile impedisce di applicare le esclusioni.

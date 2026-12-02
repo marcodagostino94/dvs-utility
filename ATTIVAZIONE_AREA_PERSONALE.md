@@ -1,5 +1,13 @@
 # Utility V5.1 — Attivazione area personale
 
+## Aggiornamento V5.1.4: loghi dei programmi
+
+Se hai già attivato l'area personale con 007, esegui **solo `database/008_program_logos.sql`** nel SQL Editor del progetto Utility. Non occorre rieseguire 001–007 né ricreare l'account. Il nuovo SQL aggiunge una colonna ai programmi e un bucket privato dedicato ai loghi; non tocca PDF, DCP e altri archivi.
+
+Dopo la pubblicazione, nell'Area personale premi **Carica logo PNG** sul programma desiderato e seleziona un PNG fino a 2 MB. Il nome resta in alto a sinistra e il logo appare in basso a destra senza deformazioni. Puoi sostituirlo o rimuoverlo; rimuovere un logo non cancella il programma o le schede. L'immagine viene salvata su Supabase, non solo nel browser. Nessuna immagine di programma è incorporata nei file pubblici dell'app.
+
+Se parti da zero, segui prima i passaggi 007 sotto, poi esegui 008.
+
 Questa versione aggiunge funzioni: non migra, modifica o elimina i dati dei moduli pubblici. Non importa automaticamente i due Excel, che sono stati usati come riferimento. Montaggio e PT/RVM eliminati hanno record indipendenti, anche all'interno dello stesso programma.
 
 ## 1. Nuove tabelle
