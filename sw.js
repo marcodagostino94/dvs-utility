@@ -1,4 +1,4 @@
-const CACHE = "dvs-utility-v5.1.5";
+const CACHE = "dvs-utility-v5.1.6";
 const ASSETS = [
   "./",
   "./index.html",

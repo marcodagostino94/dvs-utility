@@ -22,6 +22,8 @@
  .pa-tc-parts input {padding:10px 2px;text-align:center;font-size:16px;min-width:0;width:100%}
  .pa-sheet-row {display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
  .pa-sheet-row>.pa-button {justify-self:end}
+ .pa-sheet-status {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px}
+ .pa-broadcast {font-size:14px;font-weight:800;white-space:nowrap;color:#20272a}
  .pa-progress {color:#168546;font-size:14px;font-weight:800;text-align:center;letter-spacing:.04em}
  .pa-free-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .pa-free-row {display:flex;align-items:center;gap:8px;min-width:0}
@@ -29,7 +31,7 @@
  .pa-free-row .pa-check>span:empty:last-child {display:none}
  .pa-free-row label {margin:0;flex:1;min-width:0}
  .pa-free-row .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- @media(max-width:760px){.pa-sheet-row{grid-template-columns:minmax(0,1fr) auto}.pa-progress{grid-row:2;grid-column:1/-1}.pa-free-grid{grid-template-columns:1fr}}
+ @media(max-width:760px){.pa-sheet-row{grid-template-columns:minmax(0,1fr) auto}.pa-sheet-status{grid-row:2;grid-column:1/-1}.pa-free-grid{grid-template-columns:1fr}}
  .personal-view {color:#f4f6f5}
  .personal-view .module-content {padding-bottom:60px}
  .pa-toolbar {display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:26px}

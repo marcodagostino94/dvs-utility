@@ -1,5 +1,9 @@
 # DVS Utility
 
+## V5.1.6 — Messa in onda nell'elenco montaggio
+
+La data M.O. è visibile in grassetto accanto allo stato nell'elenco Montaggio puntate, anche senza IN LAVORAZIONE e nelle archiviate. Se non compilata, compare M.O. —. Nessuna modifica al database.
+
 ## V5.1.5 — Programmi compatti
 
 Riquadri rettangolari con nome a sinistra e logo accanto. I comandi Rinomina programma, Aggiungi/Sostituisci logo e Rimuovi logo sono dentro la pagina del programma, accanto al titolo. Nessuna modifica ai dati esistenti. SQL 008 include la correzione del percorso Storage: chi l'ha già applicata non deve rieseguirlo.
