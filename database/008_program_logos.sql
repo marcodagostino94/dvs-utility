@@ -16,7 +16,7 @@ create policy utility_program_logo_insert on storage.objects for insert to authe
  with check(bucket_id='utility-program-logos'
    and (storage.foldername(name))[1]=(select auth.uid())::text
    and exists(select 1 from public.utility_personal_members where user_id=(select auth.uid()))
-   and exists(select 1 from public.utility_personal_programs where id::text=(storage.foldername(name))[2] and owner_id=(select auth.uid())));
+   and exists(select 1 from public.utility_personal_programs p where p.id::text=(storage.foldername(storage.objects.name))[2] and p.owner_id=(select auth.uid())));
 create policy utility_program_logo_delete on storage.objects for delete to authenticated
  using(bucket_id='utility-program-logos'
    and (storage.foldername(name))[1]=(select auth.uid())::text

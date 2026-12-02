@@ -87,15 +87,24 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
         }));
         if(token!==loadToken)return;renderPrograms();
       }
-      else if(next==='program')renderProgram();
+      else if(next==='program'){
+        const fresh=await result(client.from(TABLE.programs).select('*').eq('id',program.id).single());
+        if(token!==loadToken)return;
+        program={...fresh};
+        const index=programs.findIndex(p=>p.id===program.id);if(index>=0)programs[index]=program;
+        renderProgram();
+      }
       else if(next==='sheets'||next==='deletions'){
         rows=await result(client.from(TABLE[next]).select('*').eq('program_id',program.id).order('created_at'));if(token!==loadToken)return;
         next==='sheets'?renderSheets():renderDeletions();
       }
     }catch(error){fail(error);}
   }
-  function renderPrograms(){shell('I tuoi programmi',`<div class="pa-actions">${button('add-program','+ Nuovo programma','primary')}</div><input id="paProgramLogoFile" type="file" accept="image/png,.png" hidden><div class="pa-grid">${programs.map(p=>`<div class="pa-program pa-program-card"><button type="button" class="pa-program-open" data-action="program" data-id="${p.id}"><strong>${esc(p.name)}</strong>${p.logoUrl?`<img class="pa-program-logo" src="${esc(p.logoUrl)}" alt="" aria-hidden="true">`:''}</button><div class="pa-program-controls">${button('rename-program','Rinomina','small',`data-id="${p.id}"`)}${button('upload-logo',p.logo_path?'Sostituisci PNG':'Carica logo PNG','small',`data-id="${p.id}"`)}${p.logo_path?button('remove-logo','Rimuovi logo','small',`data-id="${p.id}"`):''}</div>${p.logoError?'<p class="pa-logo-error">Logo non disponibile: riprova riaprendo questa pagina.</p>':''}</div>`).join('')||'<p class="pa-empty">Crea il tuo primo programma.</p>'}</div>`,'');}
-  function renderProgram(){shell(program.name,`<div class="pa-grid"><button class="pa-program pa-module" data-action="mount"><strong>Montaggio puntate</strong><span>Schede e avanzamento lavorazioni</span></button><button class="pa-program pa-module" data-action="deletions"><strong>PT e RVM eliminati</strong><span>Elenco operativo indipendente</span></button></div>`);}
+  function renderPrograms(){shell('I tuoi programmi',`<div class="pa-actions">${button('add-program','+ Nuovo programma','primary')}</div><div class="pa-grid">${programs.map(p=>`<div class="pa-program pa-program-card"><button type="button" class="pa-program-open" data-action="program" data-id="${p.id}"><strong>${esc(p.name)}</strong>${p.logoUrl?`<img class="pa-program-logo" src="${esc(p.logoUrl)}" alt="" aria-hidden="true">`:''}</button>${p.logoError?'<p class="pa-logo-error">Logo non disponibile: riprova riaprendo questa pagina.</p>':''}</div>`).join('')||'<p class="pa-empty">Crea il tuo primo programma.</p>'}</div>`,'');}
+  function renderProgram(){shell(program.name,`<div class="pa-grid"><button class="pa-program pa-module" data-action="mount"><strong>Montaggio puntate</strong><span>Schede e avanzamento lavorazioni</span></button><button class="pa-program pa-module" data-action="deletions"><strong>PT e RVM eliminati</strong><span>Elenco operativo indipendente</span></button></div>`);
+    const heading=root.querySelector('.module-heading');heading.classList.add('pa-program-heading');
+    heading.insertAdjacentHTML('beforeend',`<div class="pa-program-controls">${button('rename-program','Rinomina programma','small',`data-id="${program.id}"`)}${button('upload-logo',program.logo_path?'Sostituisci logo':'Aggiungi logo PNG','small',`data-id="${program.id}"`)}${program.logo_path?button('remove-logo','Rimuovi logo','small',`data-id="${program.id}"`):''}</div><input id="paProgramLogoFile" type="file" accept="image/png,.png" hidden>`);
+  }
   function listHead(){return `<div class="pa-actions">${button(route==='sheets'?'new-sheet':'new-row',route==='sheets'?'+ Nuova scheda':'+ Nuova puntata','primary')}${route==='sheets'?button('configure','Configura scheda'):''}${route==='sheets'?button('archives',archived?'In lavorazione':'Archiviate'):''}</div><label class="pa-search">Cerca puntata<input id="paSearch" type="search" value="${esc(search)}" placeholder="Numero o titolo"></label>`;}
   function matched(row){return `${row.payload.number||''} ${row.payload.title||''}`.toLocaleLowerCase('it').includes(search.toLocaleLowerCase('it'));}
   function sorted(list){return route==='sheets'?sortSheetRows(list):[...list].sort((a,b)=>String(a.payload.number||'').localeCompare(String(b.payload.number||''),'it',{numeric:true})||String(a.payload.title||'').localeCompare(String(b.payload.title||''),'it'));}
@@ -181,7 +190,7 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
     }
     if(name==='rename-program'){
       const p=programs.find(p=>p.id===el.dataset.id);const value=prompt('Nome del programma',p.name);if(!value?.trim())return;
-      await result(client.from(TABLE.programs).update({name:value.trim(),updated_at:new Date().toISOString()}).eq('id',p.id));return navigate('programs');
+      await result(client.from(TABLE.programs).update({name:value.trim(),updated_at:new Date().toISOString()}).eq('id',p.id));return navigate('program');
     }
     if(name==='upload-logo'){
       const input=root.querySelector('#paProgramLogoFile');input.dataset.programId=el.dataset.id;input.click();return;
@@ -195,7 +204,7 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
         await client.storage.from(LOGO_BUCKET).remove([p.logo_path]).catch(()=>{});
         if(logoUrls.has(p.logo_path)){URL.revokeObjectURL(logoUrls.get(p.logo_path));logoUrls.delete(p.logo_path);}
       }finally{logoBusy=false;}
-      return navigate('programs');
+      return navigate('program');
     }
     if(name==='program'){program=programs.find(p=>p.id===el.dataset.id);return navigate('program');}
     if(name==='mount'){archived=false;return navigate('sheets');}
@@ -281,7 +290,7 @@ export function initPersonalArea({showView,toast,openEpisodeFromSheet,openLoudne
           status('Caricamento logo…');await uploadProgramLogo(client,user.id,p,file);
           toast('Logo salvato.');
         }finally{logoBusy=false;}
-        await navigate('programs');
+        await navigate('program');
       });return;
     }
     if(event.target.id!=='paImportFile')return;

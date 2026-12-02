@@ -1,5 +1,9 @@
 # DVS Utility
 
+## V5.1.5 — Programmi compatti
+
+Riquadri rettangolari con nome a sinistra e logo accanto. I comandi Rinomina programma, Aggiungi/Sostituisci logo e Rimuovi logo sono dentro la pagina del programma, accanto al titolo. Nessuna modifica ai dati esistenti. SQL 008 include la correzione del percorso Storage: chi l'ha già applicata non deve rieseguirlo.
+
 ## V5.1.4 — Icona accesso e loghi programmi
 
 Icona originale con chiave rossa nella barra laterale, senza ritocchi. Nella dashboard personale i programmi non mostrano più il simbolo generico: nome in alto a sinistra e logo PNG in basso a destra, proporzioni e trasparenza conservate. Pulsanti Carica logo PNG, Sostituisci PNG e Rimuovi logo (con conferma).
