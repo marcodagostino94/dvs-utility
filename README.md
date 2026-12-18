@@ -1,5 +1,9 @@
 # DVS Utility
 
+## V5.1.7 — Attività mancanti
+
+Nell'elenco Montaggio puntate, le puntate in lavorazione mostrano in rosso le voci ancora da spuntare: lavorazioni, controlli liberi compilati e controlli finali. Le puntate non iniziate e archiviate non mostrano questo riepilogo. La M.O. rimane visibile. Nessuna modifica al database.
+
 ## V5.1.6 — Messa in onda nell'elenco montaggio
 
 La data M.O. è visibile in grassetto accanto allo stato nell'elenco Montaggio puntate, anche senza IN LAVORAZIONE e nelle archiviate. Se non compilata, compare M.O. —. Nessuna modifica al database.

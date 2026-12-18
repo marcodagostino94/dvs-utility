@@ -13,6 +13,16 @@ export function freeTasks(payload) {
   return Array.from({length:Math.max(2,payload.freeTasks?.length||0)},(_,i)=>({text:payload.freeTasks?.[i]?.text||'',done:!!payload.freeTasks?.[i]?.done}));
 }
 export function isInProgress(payload) { return String(payload.number??'').trim().length>0; }
+export function missingSheetTasks(payload) {
+  const tasks=[];
+  for(const group of ['main','final'])for(const task of payload.template?.[group]||[]){
+    const label=String(task.label||'').trim();
+    if(label&&!payload.checks?.[task.id])tasks.push(label);
+  }
+  for(const task of freeTasks(payload))if(task.text.trim()&&!task.done)tasks.push(task.text.trim());
+  for(const [key,label] of [['audioDone','AUDIO AUTORE'],['audioSent','AUDIO AUTORE INVIATO'],['loudness','LOUDNESS'],['ingest','INGEST']])if(!payload[key])tasks.push(label);
+  return tasks;
+}
 export function timecodeParts(value) {const parts=String(value||'').split(':');return Array.from({length:4},(_,i)=>parts[i]||'');}
 export function sheetExclusions(payload) {
   const fps=payload.fps||25;

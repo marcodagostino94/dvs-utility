@@ -22,7 +22,8 @@
  .pa-tc-parts input {padding:10px 2px;text-align:center;font-size:16px;min-width:0;width:100%}
  .pa-sheet-row {display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
  .pa-sheet-row>.pa-button {justify-self:end}
- .pa-sheet-status {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px}
+ .pa-sheet-status {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px;max-width:380px;min-width:0}
+ .pa-missing-tasks {display:block;flex-basis:100%;font-size:13px;font-weight:600;line-height:1.55;color:#b51d36;overflow-wrap:anywhere;text-align:left}
  .pa-broadcast {font-size:14px;font-weight:800;white-space:nowrap;color:#20272a}
  .pa-progress {color:#168546;font-size:14px;font-weight:800;text-align:center;letter-spacing:.04em}
  .pa-free-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
